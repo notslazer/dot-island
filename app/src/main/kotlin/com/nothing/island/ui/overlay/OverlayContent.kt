@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -89,7 +90,7 @@ fun OverlayContent(
     )
 
     val containerWidth by animateDpAsState(
-        targetValue = if (isExpanded) 358.dp else 136.dp,
+        targetValue = if (isExpanded) 358.dp else 156.dp,
         animationSpec = spring(
             dampingRatio = 0.76f,
             stiffness = 420f,
@@ -150,28 +151,12 @@ fun CompactMusicPill(
     val density = LocalDensity.current
     val cutoutGapDp = with(density) { cutoutPaddingPx.toDp() }
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onExpand,
-            )
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .height(38.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        // Left of camera cutout: 24x24dp rounded-md album art
-        AlbumArtThumbnail(
-            bitmap = mediaState.albumArtBitmap,
-            uri = mediaState.albumArtUri,
-            size = 24.dp,
-            cornerRadius = 6.dp,
-        )
-
-        Spacer(modifier = Modifier.width(cutoutGapDp))
-
         // Center: Punch-hole camera cutout zone (Nothing Phone 3a Pro)
         Box(
             modifier = Modifier
@@ -188,28 +173,61 @@ fun CompactMusicPill(
             )
         }
 
-        Spacer(modifier = Modifier.width(cutoutGapDp))
+        // Split pill into two full-height clickable halves so taps extend below the status bar strip
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Entire Left Half: Album art + left side of camera cutout -> tap to expand
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { onExpand() },
+                        )
+                    }
+                    .padding(start = 10.dp, end = 10.dp + cutoutGapDp / 2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                AlbumArtThumbnail(
+                    bitmap = mediaState.albumArtBitmap,
+                    uri = mediaState.albumArtUri,
+                    size = 24.dp,
+                    cornerRadius = 6.dp,
+                )
+            }
 
-        // Right of camera cutout: 5x5 dot-matrix visualizer with dedicated tap/double-tap gestures
-        DotMatrixVisualizer(
-            isPlaying = mediaState.isPlaying,
-            dotSize = 2.5.dp,
-            dotSpacing = 2.dp,
-            modifier = Modifier
-                .padding(2.dp)
-                .pointerInput(controller, mediaState.isPlaying) {
-                    detectTapGestures(
-                        onTap = {
-                            controller?.transportControls?.let { controls ->
-                                if (mediaState.isPlaying) controls.pause() else controls.play()
-                            }
-                        },
-                        onDoubleTap = {
-                            controller?.transportControls?.skipToNext()
-                        },
-                    )
-                },
-        )
+            // Entire Right Half: Right side of camera cutout + 5x5 visualizer -> single tap play/pause, double tap next
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .pointerInput(controller, mediaState.isPlaying) {
+                        detectTapGestures(
+                            onTap = {
+                                controller?.transportControls?.let { controls ->
+                                    if (mediaState.isPlaying) controls.pause() else controls.play()
+                                }
+                            },
+                            onDoubleTap = {
+                                controller?.transportControls?.skipToNext()
+                            },
+                        )
+                    }
+                    .padding(start = 10.dp + cutoutGapDp / 2, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                DotMatrixVisualizer(
+                    isPlaying = mediaState.isPlaying,
+                    dotSize = 2.5.dp,
+                    dotSpacing = 2.dp,
+                )
+            }
+        }
     }
 }
 

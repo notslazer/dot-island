@@ -1,9 +1,11 @@
 package com.nothing.island.ui.calibration
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -64,7 +66,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.nothing.island.data.CalibrationSettings
 import com.nothing.island.data.SettingsRepository
-import com.nothing.island.service.MusicOverlayService
+import com.nothing.island.service.IslandAccessibilityService
 import com.nothing.island.ui.theme.LocalNothingTypography
 import com.nothing.island.ui.theme.NothingBlack
 import com.nothing.island.ui.theme.NothingBorder
@@ -86,27 +88,18 @@ fun CalibrationScreen(
     val settingsRepo = remember { SettingsRepository(context) }
     val settings by settingsRepo.settingsFlow.collectAsState(initial = settingsRepo.currentSettings())
 
-    var hasOverlayPermission by remember { mutableStateOf(checkOverlayPermission(context)) }
+    var hasAccessibilityOverlay by remember { mutableStateOf(checkAccessibilityServiceEnabled(context)) }
     var hasNotificationPermission by remember { mutableStateOf(checkNotificationListenerPermission(context)) }
 
     // Re-check permissions whenever user returns from system Settings
     LifecycleResumeEffect(Unit) {
-        hasOverlayPermission = checkOverlayPermission(context)
+        hasAccessibilityOverlay = checkAccessibilityServiceEnabled(context)
         hasNotificationPermission = checkNotificationListenerPermission(context)
         onPauseOrDispose { }
     }
 
-    // Sync overlay foreground service with master toggle + overlay permission
-    LaunchedEffect(settings.serviceEnabled, hasOverlayPermission) {
-        if (settings.serviceEnabled && hasOverlayPermission) {
-            MusicOverlayService.start(context)
-        } else {
-            MusicOverlayService.stop(context)
-        }
-    }
-
     val typo = LocalNothingTypography.current
-    val grantedCount = (if (hasOverlayPermission) 1 else 0) + (if (hasNotificationPermission) 1 else 0)
+    val grantedCount = (if (hasAccessibilityOverlay) 1 else 0) + (if (hasNotificationPermission) 1 else 0)
 
     Column(
         modifier = modifier
@@ -221,14 +214,11 @@ fun CalibrationScreen(
 
             PermissionCard(
                 icon = Icons.Filled.Layers,
-                title = "OVERLAY PERMISSION",
-                subtitle = "Display over other apps",
-                granted = hasOverlayPermission,
+                title = "ACCESSIBILITY OVERLAY",
+                subtitle = "Display above status bar & lock screen",
+                granted = hasAccessibilityOverlay,
                 onClick = {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${context.packageName}"),
-                    )
+                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                     context.startActivity(intent)
                 },
             )
@@ -753,8 +743,17 @@ private fun CalibrationSlider(
     }
 }
 
-private fun checkOverlayPermission(context: Context): Boolean {
-    return Settings.canDrawOverlays(context)
+private fun checkAccessibilityServiceEnabled(context: Context): Boolean {
+    val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        ?: return IslandAccessibilityService.isConnected.value
+    val expectedId = ComponentName(context, IslandAccessibilityService::class.java).flattenToString()
+    val expectedShortId = ComponentName(context, IslandAccessibilityService::class.java).flattenToShortString()
+    val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+    return enabledServices.any { info ->
+        info.id == expectedId ||
+            info.id == expectedShortId ||
+            info.resolveInfo?.serviceInfo?.name == IslandAccessibilityService::class.java.name
+    } || IslandAccessibilityService.isConnected.value
 }
 
 private fun checkNotificationListenerPermission(context: Context): Boolean {
